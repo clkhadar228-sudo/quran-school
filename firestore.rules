@@ -9,6 +9,7 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid;
     }
     match /{col}/{id} {
+      allow read: if col == 'meta' && me().role == 'teacher' && resource.data.cls == -1;
       allow read: if col in ['students','attendance','meta'] && (admin() || mine(resource.data));
       allow create: if col in ['students','attendance'] && mine(request.resource.data);
       allow update: if col in ['students','attendance'] && mine(resource.data) && mine(request.resource.data);

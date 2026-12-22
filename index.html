@@ -8,8 +8,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f3f7f6;--card:#fff;--ink:#12312f;--main:#0f5c55;--on:#fff;--gold:#b98a2e;--line:#d3e1de;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1b1a;--card:#132826;--ink:#e5f0ee;--main:#5cc2b4;--on:#06201d;--gold:#e0b45c;--line:#27443f}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0c1b1a;--card:#132826;--ink:#e5f0ee;--main:#5cc2b4;--on:#06201d;--gold:#e0b45c;--line:#27443f}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,sans-serif}
 main{max-width:680px;margin:auto;padding:16px}
 h1{font:700 2rem Amiri,serif;margin:0;border-bottom:3px double var(--gold)}
@@ -21,6 +19,14 @@ button{cursor:pointer}
 .go,[aria-pressed=true]{background:var(--main);color:var(--on);border-color:var(--main)}
 b{flex:1}
 [hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
+.tile{aspect-ratio:1;border:0;border-radius:28px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:4px;font-weight:700;font-size:.9rem;box-shadow:0 5px 12px #0002}
+svg{width:48%;max-width:64px;fill:currentColor}
+footer{position:fixed;bottom:0;inset-inline:0;display:flex;background:#fff;border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+footer button{flex:1;border:0;display:flex;flex-direction:column;align-items:center}
+footer svg{width:26px}
+footer [aria-pressed=true]{background:#dff2ec;color:#0f6b55}
+main{padding-bottom:96px}
 </style>
 </head>
 <body>
@@ -31,8 +37,8 @@ b{flex:1}
 <button class="go" id="enter">تسجيل الدخول</button>
 </section>
 <div id="app" hidden>
-<nav class="row" id="tabs"></nav>
-<div class="row"><select id="cls" aria-label="الفصل"></select><small id="status"></small><button id="out">خروج</button></div>
+<h2 id="title"></h2>
+<div class="row"><select id="cls" aria-label="الفصل"></select><small id="status"></small></div>
 <div id="reg" class="card row" hidden>
 <input id="name" placeholder="اسم الطالب" aria-label="اسم الطالب">
 <input id="guardian" placeholder="ولي الأمر" aria-label="ولي الأمر">
@@ -42,13 +48,14 @@ b{flex:1}
 <div id="view"></div>
 </div>
 </main>
+<footer id="bar" hidden></footer>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script><script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script><script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id), today=new Date().toLocaleDateString('en-CA'), month=today.slice(0,7);
 const CLS=['الفصل الأول','الفصل الثاني','الفصل الثالث','الفصل الرابع'], DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
 const data={students:{},attendance:{},fees:{},meta:{}};
-let admin=false,tab='att',cls=0,queue=Promise.resolve();
+let admin=false,tab='home',cls=0,queue=Promise.resolve();
 const el=(t,x,c)=>{const e=document.createElement(t);e.textContent=x??'';if(c)e.className=c;return e};
 const row=(...k)=>{const r=el('div','','row');r.append(...k);return r};
 const card=(...k)=>{const c=el('div','','card');c.append(...k);return c};
@@ -63,49 +70,79 @@ function write(c,id,v){
 async function load(){
   try{
     await Promise.all((admin?['students','attendance','meta','fees']:['students','attendance','meta']).map(async c=>{
-      const q=await (admin?fs.collection(c):fs.collection(c).where('cls','==',cls)).get();
+      const q=await (admin?fs.collection(c):fs.collection(c).where('cls','in',c==='meta'?[cls,-1]:[cls])).get();
       data[c]={};q.docs.forEach(d=>data[c][d.id]=d.data());
     }));render();
   }catch(e){$('status').textContent='تعذّر تحميل البيانات'}
 }
 const inClass=i=>Object.entries(data.students).filter(([,s])=>s.cls===i).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ar'));
+const P={
+users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 13c-3 0-8 1.500-8 4v3h16v-3c0-2.500-5-4-8-4zm8 0h-1c1.500 1 3 2.300 3 4v3h4v-3c0-2.300-4-4-6-4z',
+star:'M12 2l3 7 7 .6-5.3 4.700L18.300 22 12 18l-6.300 4 1.600-7.700L2 9.600 9 9z',
+book:'M12 6C9 3.500 5 4 2 5v15c3-1 7-1.500 10 1 3-2.500 7-2 10-1V5c-3-1-7-1.500-10 1zm8 12c-2.500-.5-5-.2-7 1V7.500c2-1.500 4.500-2 7-1.300z',
+cal:'M7 2h2v2h6V2h2v2h4v18H3V4h4zm-2 7v11h14V9zm2 3h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z',
+check:'M3 3h18v18H3zm7 14l8-8-1.500-1.500L10 14l-3-3-1.500 1.500z',
+horn:'M3 9h5l7-5v16l-7-5H7v5H4v-5H3zm14 2h5v2h-5zm0-5l3-2 1 1.700-3 2zm0 12l1-1.700 3 2-1 1.700z',
+grid:'M3 3h8v10H3zm10 0h8v6h-8zM3 15h8v6H3zm10-4h8v10h-8z',
+me:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3 0-8 1.500-8 4v2h16v-2c0-2.500-5-4-8-4z'};
+const TILES=[['files','ملفات الطلاب','book','#0f766e'],['rep','التقارير','star','#b45309'],['stu','شؤون الطلاب','users','#2563eb'],
+['move','نقل الطلاب','cal','#0369a1',1],['fee','الرسوم الدراسية','star','#ca8a04',1],['att','الحضور','check','#0d9488'],
+['res','النتائج','star','#16a34a'],['sub','المواد','book','#7c3aed'],['sch','الجدول','cal','#dc2626'],
+['tea','المعلمون','users','#9333ea',1],['ann','الإعلانات','horn','#0891b2']];
+const icon=k=>{const s=el('span');s.innerHTML=`<svg viewBox="0 0 24 24"><path d="${P[k]}"/></svg>`;return s.firstChild};
+const field=(ph,type)=>{const i=el('input');i.placeholder=ph;i.setAttribute('aria-label',ph);if(type)i.type=type;return i};
+const pick=list=>{const s=el('select');s.append(...list.map(x=>el('option',x)));return s};
+const confirmBtn=(t,f)=>{const b=btn(t,()=>{if(b.textContent===t)b.textContent='تأكيد';else f()});return b};
+const go=k=>{if(document.activeElement)document.activeElement.blur();location.hash=k};
+window.onhashchange=()=>{tab=location.hash.slice(1)||'home';render()};
+function listPage(id,fields,out,canEdit){
+  const items=data.meta[id]?.list||[], save=list=>write('meta',id,{cls:id==='teachers'?-2:-1,list});
+  if(canEdit){const ins=fields.map(f=>field(f));
+    out.push(card(row(...ins,btn('إضافة',()=>{const v=ins.map(i=>i.value.trim());if(!v[0])return ins[0].focus();document.activeElement.blur();save([v.filter(Boolean).join('، '),...items])}))))}
+  items.forEach((t,i)=>out.push(card(row(el('b',t),...(canEdit?[confirmBtn('حذف',()=>save(items.filter((_,j)=>j!==i)))]:[])))));
+  if(!items.length)out.push(el('p','لا توجد عناصر بعد.'));
+}
 function render(){
-  const tabs=[['att','الحضور'],['stu','الطلاب'],['sch','الجدول'],['rep','التقارير'],...(admin?[['fee','الرسوم']]:[])];
-  $('tabs').replaceChildren(...tabs.map(([k,t])=>btn(t,()=>{tab=k;document.activeElement.blur();render()},tab===k)));
-  $('reg').hidden=tab!=='stu'; $('cls').hidden=tab==='rep';
-  const v=$('view'); if(v.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
-  const list=inClass(cls), out=[];
-  if(!list.length&&['att','stu','fee'].includes(tab))out.push(el('p','لا يوجد طلاب في هذا الفصل. سجّلهم من تبويب «الطلاب».'));
-  if(tab==='att'){
-    const key=today+'_'+cls, marks=data.attendance[key]?.marks||{};
-    for(const [id,s] of list)out.push(card(row(el('b',s.name),...[['p','حاضر'],['a','غائب']].map(([m,t])=>btn(t,()=>write('attendance',key,{date:today,cls,marks:{...marks,[id]:m}}),marks[id]===m)))));
-  }
-  if(tab==='stu')for(const [id,s] of list){
-    const sura=el('input'),grade=el('select'),del=btn('حذف',()=>{if(del.textContent==='حذف')del.textContent='تأكيد الحذف';else write('students',id)});
-    sura.placeholder='السورة والآيات';sura.setAttribute('aria-label',sura.placeholder);
-    grade.append(...['ممتاز','جيد جداً','جيد','يحتاج إعادة'].map(g=>el('option',g)));
-    const save=btn('حفظ التسميع',()=>{const t=sura.value.trim();if(!t)return sura.focus();sura.value='';sura.blur();write('students',id,{...s,logs:[{date:today,text:t,grade:grade.value},...(s.logs||[])].slice(0,60)})});
-    const last=s.logs?.[0];
-    out.push(card(row(el('b',s.name),del),el('small',`ولي الأمر: ${s.guardian||'—'}، الهاتف: ${s.phone||'—'}`),el('div',last?`آخر تسميع: ${last.text} (${last.grade}) ${last.date}`:'لا يوجد تسميع بعد'),row(sura,grade,save)));
-  }
-  if(tab==='sch'){
-    const cells=data.meta['schedule'+cls]?.cells||{};
-    DAYS.forEach((d,i)=>{const inp=el('input');inp.value=cells[i]||'';inp.disabled=!admin;inp.placeholder='الوقت والمادة';inp.setAttribute('aria-label',d);
-      inp.onchange=()=>write('meta','schedule'+cls,{cells:{...data.meta['schedule'+cls]?.cells,[i]:inp.value}});
-      out.push(row(el('span',d),inp))});
-  }
+  const t=TILES.find(x=>x[0]===tab);
+  if((t&&t[4]&&!admin)||(!t&&tab!=='me'))tab='home';
+  $('title').textContent=tab==='home'?'':tab==='me'?'حسابي':t[1];
+  $('bar').hidden=$('app').hidden;
+  $('bar').replaceChildren(...[['home','الرئيسية','grid'],['me','حسابي','me']].map(([k,n,i])=>{const b=btn('',()=>go(k),k==='me'?tab==='me':tab!=='me');b.append(icon(i),n);return b}));
+  $('reg').hidden=tab!=='stu';
+  const perClass=['att','stu','files','fee','sch','res','move'].includes(tab);
+  $('cls').hidden=!perClass;
+  const v=$('view');if(v.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+  const list=inClass(cls),out=[];
+  if(!list.length&&perClass&&tab!=='sch')out.push(el('p','لا يوجد طلاب في هذا الفصل. سجّلهم من «شؤون الطلاب».'));
+  if(tab==='home'){const g=el('div','','grid');
+    for(const [k,n,i,c,only] of TILES){if(only&&!admin)continue;const b=btn('',()=>go(k));b.className='tile';b.style.background=c;b.append(icon(i),n);g.append(b)}
+    out.push(g)}
+  if(tab==='me')out.push(card(el('p',auth.currentUser?.email),el('p',admin?'مدير':'معلّم '+CLS[cls]),btn('تسجيل الخروج',async()=>{await auth.signOut();location.hash='';location.reload()})));
+  if(tab==='att'){const key=today+'_'+cls,marks=data.attendance[key]?.marks||{};
+    for(const [id,s] of list)out.push(card(row(el('b',s.name),...[['p','حاضر'],['a','غائب']].map(([m,n])=>btn(n,()=>write('attendance',key,{date:today,cls,marks:{...marks,[id]:m}}),marks[id]===m)))))}
+  if(tab==='stu')for(const [id,s] of list)out.push(card(row(el('b',s.name),confirmBtn('حذف',()=>write('students',id))),el('small',`ولي الأمر: ${s.guardian||'—'}، الهاتف: ${s.phone||'—'}`)));
+  if(tab==='files'||tab==='res')for(const [id,s] of list){
+    const res=tab==='res', key=res?'results':'logs', inp=field(res?'المادة والدرجة':'السورة والآيات'), grade=pick(['ممتاز','جيد جداً','جيد','يحتاج إعادة']);
+    out.push(card(row(el('b',s.name)),...(res?[]:[el('small',`تاريخ التسجيل: ${s.date}، ولي الأمر: ${s.guardian||'—'}`)]),
+      ...(s[key]||[]).slice(0,5).map(l=>el('div',`${l.date}: ${l.text} (${l.grade})`)),
+      row(inp,grade,btn('حفظ',()=>{const x=inp.value.trim();if(!x)return inp.focus();document.activeElement.blur();write('students',id,{...s,[key]:[{date:today,text:x,grade:grade.value},...(s[key]||[])].slice(0,60)})}))))}
+  if(tab==='move')for(const [id,s] of list){const to=pick(CLS);to.selectedIndex=(cls+1)%4;
+    out.push(card(row(el('b',s.name),to,confirmBtn('نقل',()=>write('students',id,{...s,cls:to.selectedIndex})))))}
+  if(tab==='sch'){const cells=data.meta['schedule'+cls]?.cells||{};
+    DAYS.forEach((d,i)=>{const inp=field(d);inp.value=cells[i]||'';inp.disabled=!admin;inp.placeholder='الوقت والمادة';
+      inp.onchange=()=>write('meta','schedule'+cls,{cells:{...data.meta['schedule'+cls]?.cells,[i]:inp.value}});out.push(row(el('span',d),inp))})}
+  if(tab==='sub')listPage('subjects',['اسم المادة'],out,admin);
+  if(tab==='ann')listPage('ann',['نص الإعلان'],out,admin);
+  if(tab==='tea')listPage('teachers',['اسم المعلّم','الفصل','الهاتف'],out,admin);
   if(tab==='rep')CLS.forEach((name,i)=>{if(!admin&&i!==cls)return;
     const ids=inClass(i).map(([id])=>id);let p=0,n=0;
     Object.values(data.attendance).filter(a=>a.cls===i&&a.date.startsWith(month)).forEach(a=>ids.forEach(id=>{if(a.marks[id]){n++;if(a.marks[id]==='p')p++}}));
     const c=card(el('b',name),el('div',`الطلاب: ${ids.length}`),el('div',`نسبة الحضور هذا الشهر: ${n?Math.round(p/n*100)+'%':'لا بيانات'}`));
-    if(admin){const f=ids.map(id=>data.fees[month+'_'+id]).filter(Boolean);c.append(el('div',`دفعوا رسوم الشهر: ${f.length} من ${ids.length}، المجموع: ${f.reduce((t,x)=>t+x.paid,0)}`))}
+    if(admin){const f=ids.map(id=>data.fees[month+'_'+id]).filter(Boolean);c.append(el('div',`دفعوا الرسوم: ${f.length} من ${ids.length}، المجموع: ${f.reduce((t,x)=>t+x.paid,0)}`))}
     out.push(c)});
-  if(tab==='fee'&&admin){
-    out.unshift(el('p','رسوم شهر '+month));
-    for(const [id,s] of list){const key=month+'_'+id,f=data.fees[key],inp=el('input');inp.type='number';inp.min=0;inp.placeholder='المبلغ';inp.setAttribute('aria-label','المبلغ');
-      const act=f?btn('إلغاء الدفع',()=>write('fees',key)):btn('تسجيل الدفع',()=>{const a=Number(inp.value);if(!(a>0))return inp.focus();inp.blur();write('fees',key,{paid:a,date:today})});
-      out.push(card(row(el('b',s.name),f?el('span',`دفع ${f.paid}`):inp,act)))}
-  }
+  if(tab==='fee'){out.unshift(el('p','رسوم شهر '+month));
+    for(const [id,s] of list){const key=month+'_'+id,f=data.fees[key],inp=field('المبلغ','number');
+      out.push(card(row(el('b',s.name),f?el('span',`دفع ${f.paid}`):inp,f?confirmBtn('إلغاء الدفع',()=>write('fees',key)):btn('تسجيل الدفع',()=>{const a=Number(inp.value);if(!(a>0))return inp.focus();document.activeElement.blur();write('fees',key,{paid:a,date:today})}))))}}
   v.replaceChildren(...out);
 }
 $('cls').append(...CLS.map((c,i)=>{const o=el('option',c);o.value=i;return o}));
@@ -120,11 +157,10 @@ auth.onAuthStateChanged(async u=>{
     if(!p)return $('hello').textContent='حسابك لم يُفعَّل بعد. راجع الإدارة.';
     admin=p.role==='admin';
     if(!admin){cls=p.cls;$('cls').value=cls;$('cls').disabled=true}
-    $('login').hidden=true;$('app').hidden=false;await load();
+    $('login').hidden=true;$('app').hidden=false;tab=location.hash.slice(1)||'home';render();await load();
   }catch(e){$('hello').textContent='تعذّر الدخول، تحقق من الاتصال وقواعد الحماية.'}
 });
 $('enter').onclick=()=>auth.signInWithEmailAndPassword($('email').value.trim(),$('pass').value).catch(()=>$('hello').textContent='تعذّر الدخول، تحقق من البريد وكلمة المرور.');
-$('out').onclick=async()=>{await auth.signOut();location.reload()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('app').hidden)queue.then(load)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
