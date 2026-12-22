@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>المدرسة القرآنية</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0f5c55">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f7f6;--card:#fff;--ink:#12312f;--main:#0f5c55;--on:#fff;--gold:#b98a2e;--line:#d3e1de;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1b1a;--card:#132826;--ink:#e5f0ee;--main:#5cc2b4;--on:#06201d;--gold:#e0b45c;--line:#27443f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1b1a;--card:#132826;--ink:#e5f0ee;--main:#5cc2b4;--on:#06201d;--gold:#e0b45c;--line:#27443f}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,sans-serif}
+main{max-width:680px;margin:auto;padding:16px}
+h1{font:700 2rem Amiri,serif;margin:0;border-bottom:3px double var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:0}
+input{flex:1 1 100px}
+button{cursor:pointer}
+.go,[aria-pressed=true]{background:var(--main);color:var(--on);border-color:var(--main)}
+b{flex:1}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>المدرسة القرآنية</h1>
+<section id="login" class="card">
+<p id="hello">أدخل بريدك وكلمة المرور</p><div class="row"><input id="email" type="email" dir="ltr" placeholder="البريد" autocomplete="username"><input id="pass" type="password" placeholder="كلمة المرور" autocomplete="current-password"></div>
+<button class="go" id="enter">تسجيل الدخول</button>
+</section>
+<div id="app" hidden>
+<nav class="row" id="tabs"></nav>
+<div class="row"><select id="cls" aria-label="الفصل"></select><small id="status"></small><button id="out">خروج</button></div>
+<div id="reg" class="card row" hidden>
+<input id="name" placeholder="اسم الطالب" aria-label="اسم الطالب">
+<input id="guardian" placeholder="ولي الأمر" aria-label="ولي الأمر">
+<input id="phone" type="tel" placeholder="الهاتف" aria-label="الهاتف">
+<button class="go" id="add">تسجيل في هذا الفصل</button>
+</div>
+<div id="view"></div>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script><script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script><script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id), today=new Date().toLocaleDateString('en-CA'), month=today.slice(0,7);
+const CLS=['الفصل الأول','الفصل الثاني','الفصل الثالث','الفصل الرابع'], DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
+const data={students:{},attendance:{},fees:{},meta:{}};
+let admin=false,tab='att',cls=0,queue=Promise.resolve();
+const el=(t,x,c)=>{const e=document.createElement(t);e.textContent=x??'';if(c)e.className=c;return e};
+const row=(...k)=>{const r=el('div','','row');r.append(...k);return r};
+const card=(...k)=>{const c=el('div','','card');c.append(...k);return c};
+const btn=(t,f,on)=>{const b=el('button',t);b.onclick=f;if(on!==undefined)b.setAttribute('aria-pressed',on);return b};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),fs=firebase.firestore();
+function write(c,id,v){
+  if(v){v={...v,cls:v.cls??cls};data[c][id]=v}else delete data[c][id];
+  render();
+  queue=queue.then(()=>{const d=fs.collection(c).doc(id);return v?d.set(v):d.delete()}).then(()=>$('status').textContent='').catch(()=>{$('status').textContent='تعذّر الحفظ، تحقق من الصلاحية والاتصال';return load()});
+}
+async function load(){
+  try{
+    await Promise.all((admin?['students','attendance','meta','fees']:['students','attendance','meta']).map(async c=>{
+      const q=await (admin?fs.collection(c):fs.collection(c).where('cls','==',cls)).get();
+      data[c]={};q.docs.forEach(d=>data[c][d.id]=d.data());
+    }));render();
+  }catch(e){$('status').textContent='تعذّر تحميل البيانات'}
+}
+const inClass=i=>Object.entries(data.students).filter(([,s])=>s.cls===i).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ar'));
+function render(){
+  const tabs=[['att','الحضور'],['stu','الطلاب'],['sch','الجدول'],['rep','التقارير'],...(admin?[['fee','الرسوم']]:[])];
+  $('tabs').replaceChildren(...tabs.map(([k,t])=>btn(t,()=>{tab=k;document.activeElement.blur();render()},tab===k)));
+  $('reg').hidden=tab!=='stu'; $('cls').hidden=tab==='rep';
+  const v=$('view'); if(v.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+  const list=inClass(cls), out=[];
+  if(!list.length&&['att','stu','fee'].includes(tab))out.push(el('p','لا يوجد طلاب في هذا الفصل. سجّلهم من تبويب «الطلاب».'));
+  if(tab==='att'){
+    const key=today+'_'+cls, marks=data.attendance[key]?.marks||{};
+    for(const [id,s] of list)out.push(card(row(el('b',s.name),...[['p','حاضر'],['a','غائب']].map(([m,t])=>btn(t,()=>write('attendance',key,{date:today,cls,marks:{...marks,[id]:m}}),marks[id]===m)))));
+  }
+  if(tab==='stu')for(const [id,s] of list){
+    const sura=el('input'),grade=el('select'),del=btn('حذف',()=>{if(del.textContent==='حذف')del.textContent='تأكيد الحذف';else write('students',id)});
+    sura.placeholder='السورة والآيات';sura.setAttribute('aria-label',sura.placeholder);
+    grade.append(...['ممتاز','جيد جداً','جيد','يحتاج إعادة'].map(g=>el('option',g)));
+    const save=btn('حفظ التسميع',()=>{const t=sura.value.trim();if(!t)return sura.focus();sura.value='';sura.blur();write('students',id,{...s,logs:[{date:today,text:t,grade:grade.value},...(s.logs||[])].slice(0,60)})});
+    const last=s.logs?.[0];
+    out.push(card(row(el('b',s.name),del),el('small',`ولي الأمر: ${s.guardian||'—'}، الهاتف: ${s.phone||'—'}`),el('div',last?`آخر تسميع: ${last.text} (${last.grade}) ${last.date}`:'لا يوجد تسميع بعد'),row(sura,grade,save)));
+  }
+  if(tab==='sch'){
+    const cells=data.meta['schedule'+cls]?.cells||{};
+    DAYS.forEach((d,i)=>{const inp=el('input');inp.value=cells[i]||'';inp.disabled=!admin;inp.placeholder='الوقت والمادة';inp.setAttribute('aria-label',d);
+      inp.onchange=()=>write('meta','schedule'+cls,{cells:{...data.meta['schedule'+cls]?.cells,[i]:inp.value}});
+      out.push(row(el('span',d),inp))});
+  }
+  if(tab==='rep')CLS.forEach((name,i)=>{if(!admin&&i!==cls)return;
+    const ids=inClass(i).map(([id])=>id);let p=0,n=0;
+    Object.values(data.attendance).filter(a=>a.cls===i&&a.date.startsWith(month)).forEach(a=>ids.forEach(id=>{if(a.marks[id]){n++;if(a.marks[id]==='p')p++}}));
+    const c=card(el('b',name),el('div',`الطلاب: ${ids.length}`),el('div',`نسبة الحضور هذا الشهر: ${n?Math.round(p/n*100)+'%':'لا بيانات'}`));
+    if(admin){const f=ids.map(id=>data.fees[month+'_'+id]).filter(Boolean);c.append(el('div',`دفعوا رسوم الشهر: ${f.length} من ${ids.length}، المجموع: ${f.reduce((t,x)=>t+x.paid,0)}`))}
+    out.push(c)});
+  if(tab==='fee'&&admin){
+    out.unshift(el('p','رسوم شهر '+month));
+    for(const [id,s] of list){const key=month+'_'+id,f=data.fees[key],inp=el('input');inp.type='number';inp.min=0;inp.placeholder='المبلغ';inp.setAttribute('aria-label','المبلغ');
+      const act=f?btn('إلغاء الدفع',()=>write('fees',key)):btn('تسجيل الدفع',()=>{const a=Number(inp.value);if(!(a>0))return inp.focus();inp.blur();write('fees',key,{paid:a,date:today})});
+      out.push(card(row(el('b',s.name),f?el('span',`دفع ${f.paid}`):inp,act)))}
+  }
+  v.replaceChildren(...out);
+}
+$('cls').append(...CLS.map((c,i)=>{const o=el('option',c);o.value=i;return o}));
+$('cls').onchange=e=>{cls=+e.target.value;render()};
+$('add').onclick=()=>{const name=$('name').value.trim();if(!name)return $('name').focus();
+  write('students','s'+Date.now()+Math.random().toString(36).slice(2,6),{name,cls,guardian:$('guardian').value.trim(),phone:$('phone').value.trim(),date:today,logs:[]});
+  $('name').value=$('guardian').value=$('phone').value=''};
+auth.onAuthStateChanged(async u=>{
+  if(!u)return;
+  try{
+    const p=(await fs.collection('profiles').doc(u.uid).get()).data();
+    if(!p)return $('hello').textContent='حسابك لم يُفعَّل بعد. راجع الإدارة.';
+    admin=p.role==='admin';
+    if(!admin){cls=p.cls;$('cls').value=cls;$('cls').disabled=true}
+    $('login').hidden=true;$('app').hidden=false;await load();
+  }catch(e){$('hello').textContent='تعذّر الدخول، تحقق من الاتصال وقواعد الحماية.'}
+});
+$('enter').onclick=()=>auth.signInWithEmailAndPassword($('email').value.trim(),$('pass').value).catch(()=>$('hello').textContent='تعذّر الدخول، تحقق من البريد وكلمة المرور.');
+$('out').onclick=async()=>{await auth.signOut();location.reload()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('app').hidden)queue.then(load)});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

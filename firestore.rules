@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() { return get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data; }
+    function admin() { return me().role == 'admin'; }
+    function mine(d) { return me().role == 'teacher' && d.cls == me().cls; }
+
+    match /profiles/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /{col}/{id} {
+      allow read: if col in ['students','attendance','meta'] && (admin() || mine(resource.data));
+      allow create: if col in ['students','attendance'] && mine(request.resource.data);
+      allow update: if col in ['students','attendance'] && mine(resource.data) && mine(request.resource.data);
+      allow delete: if col in ['students','attendance'] && mine(resource.data);
+      allow write: if col in ['students','attendance','meta','fees'] && admin();
+    }
+  }
+}
