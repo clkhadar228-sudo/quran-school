@@ -41,8 +41,8 @@ main{padding-bottom:96px}
 <div class="row"><select id="cls" aria-label="الفصل"></select><small id="status"></small></div>
 <div id="reg" class="card row" hidden>
 <input id="name" placeholder="اسم الطالب" aria-label="اسم الطالب">
-<input id="guardian" placeholder="ولي الأمر" aria-label="ولي الأمر">
-<input id="phone" type="tel" placeholder="الهاتف" aria-label="الهاتف">
+<input id="mother" placeholder="اسم الأم" aria-label="اسم الأم">
+<input id="phone" type="tel" placeholder="رقم المسؤول" aria-label="رقم المسؤول">
 <button class="go" id="add">تسجيل في هذا الفصل</button>
 </div>
 <div id="view"></div>
@@ -53,7 +53,7 @@ main{padding-bottom:96px}
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id), today=new Date().toLocaleDateString('en-CA'), month=today.slice(0,7);
-const CLS=['الفصل الأول','الفصل الثاني','الفصل الثالث','الفصل الرابع'], DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
+const CLS=['فصل البنين الصباحي','فصل البنات الصباحي','فصل الروضة','فصل البنين المسائي','فصل البنات المسائي'], DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس'];
 const data={students:{},attendance:{},fees:{},meta:{}};
 let admin=false,tab='home',cls=0,queue=Promise.resolve();
 const el=(t,x,c)=>{const e=document.createElement(t);e.textContent=x??'';if(c)e.className=c;return e};
@@ -120,13 +120,13 @@ function render(){
   if(tab==='me')out.push(card(el('p',auth.currentUser?.email),el('p',admin?'مدير':'معلّم '+CLS[cls]),btn('تسجيل الخروج',async()=>{await auth.signOut();location.hash='';location.reload()})));
   if(tab==='att'){const key=today+'_'+cls,marks=data.attendance[key]?.marks||{};
     for(const [id,s] of list)out.push(card(row(el('b',s.name),...[['p','حاضر'],['a','غائب']].map(([m,n])=>btn(n,()=>write('attendance',key,{date:today,cls,marks:{...marks,[id]:m}}),marks[id]===m)))))}
-  if(tab==='stu')for(const [id,s] of list)out.push(card(row(el('b',s.name),confirmBtn('حذف',()=>write('students',id))),el('small',`ولي الأمر: ${s.guardian||'—'}، الهاتف: ${s.phone||'—'}`)));
+  if(tab==='stu')for(const [id,s] of list)out.push(card(row(el('b',s.name),confirmBtn('حذف',()=>write('students',id))),el('small',`اسم الأم: ${s.mother||'—'}، رقم المسؤول: ${s.phone||'—'}`)));
   if(tab==='files'||tab==='res')for(const [id,s] of list){
     const res=tab==='res', key=res?'results':'logs', inp=field(res?'المادة والدرجة':'السورة والآيات'), grade=pick(['ممتاز','جيد جداً','جيد','يحتاج إعادة']);
-    out.push(card(row(el('b',s.name)),...(res?[]:[el('small',`تاريخ التسجيل: ${s.date}، ولي الأمر: ${s.guardian||'—'}`)]),
+    out.push(card(row(el('b',s.name)),...(res?[]:[el('small',`تاريخ التسجيل: ${s.date}، اسم الأم: ${s.mother||'—'}، رقم المسؤول: ${s.phone||'—'}`)]),
       ...(s[key]||[]).slice(0,5).map(l=>el('div',`${l.date}: ${l.text} (${l.grade})`)),
       row(inp,grade,btn('حفظ',()=>{const x=inp.value.trim();if(!x)return inp.focus();document.activeElement.blur();write('students',id,{...s,[key]:[{date:today,text:x,grade:grade.value},...(s[key]||[])].slice(0,60)})}))))}
-  if(tab==='move')for(const [id,s] of list){const to=pick(CLS);to.selectedIndex=(cls+1)%4;
+  if(tab==='move')for(const [id,s] of list){const to=pick(CLS);to.selectedIndex=(cls+1)%CLS.length;
     out.push(card(row(el('b',s.name),to,confirmBtn('نقل',()=>write('students',id,{...s,cls:to.selectedIndex})))))}
   if(tab==='sch'){const cells=data.meta['schedule'+cls]?.cells||{};
     DAYS.forEach((d,i)=>{const inp=field(d);inp.value=cells[i]||'';inp.disabled=!admin;inp.placeholder='الوقت والمادة';
@@ -148,8 +148,8 @@ function render(){
 $('cls').append(...CLS.map((c,i)=>{const o=el('option',c);o.value=i;return o}));
 $('cls').onchange=e=>{cls=+e.target.value;render()};
 $('add').onclick=()=>{const name=$('name').value.trim();if(!name)return $('name').focus();
-  write('students','s'+Date.now()+Math.random().toString(36).slice(2,6),{name,cls,guardian:$('guardian').value.trim(),phone:$('phone').value.trim(),date:today,logs:[]});
-  $('name').value=$('guardian').value=$('phone').value=''};
+  write('students','s'+Date.now()+Math.random().toString(36).slice(2,6),{name,cls,mother:$('mother').value.trim(),phone:$('phone').value.trim(),date:today,logs:[]});
+  $('name').value=$('mother').value=$('phone').value=''};
 auth.onAuthStateChanged(async u=>{
   if(!u)return;
   try{
